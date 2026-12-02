@@ -18,9 +18,12 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Aether" "$APP/Contents/MacOS/Aether"
 cp Support/Info.plist "$APP/Contents/Info.plist"
 cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# Sparkle (automatische Updates) ins Bundle legen.
+mkdir -p "$APP/Contents/Frameworks"
+ditto "$BIN_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"
 
 # Lokale Signatur, damit macOS die App ohne Entwickler-Account startet.
 xattr -cr "$APP"   # Finder-Infos u. ä. stören die Signatur
-codesign --force --sign - "$APP" >/dev/null
+codesign --force --deep --sign - "$APP" >/dev/null
 
 echo "✓ Fertig: $APP"

@@ -98,6 +98,8 @@ struct LogView: View {
 /// Einstellungsfenster (⌘,).
 struct SettingsView: View {
     @Environment(BottleStore.self) private var store
+    @Environment(AppUpdater.self) private var updater
+    @State private var autoUpdate = true
 
     var body: some View {
         Form {
@@ -107,6 +109,17 @@ struct SettingsView: View {
                     LabeledContent("Pfad", value: wine.path)
                 }
                 LabeledContent("Rosetta 2", value: store.rosettaInstalled ? "installiert" : "fehlt")
+            }
+            Section("Updates") {
+                Toggle("Automatisch nach Updates suchen", isOn: $autoUpdate)
+                    .onChange(of: autoUpdate) { _, value in updater.automaticallyChecks = value }
+                    .disabled(!AppUpdater.isConfigured)
+                HStack {
+                    Text("Version \(updater.currentVersion)").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Jetzt suchen") { updater.checkForUpdates() }
+                        .disabled(!updater.canCheck)
+                }
             }
             Section("Darstellung") {
                 Picker("Erscheinungsbild", selection: Binding(
@@ -143,6 +156,9 @@ struct SettingsView: View {
         }
         .formStyle(.grouped)
         .frame(width: 480)
-        .onAppear { store.refreshEngineStatus() }
+        .onAppear {
+            store.refreshEngineStatus()
+            autoUpdate = updater.automaticallyChecks
+        }
     }
 }

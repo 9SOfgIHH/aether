@@ -46,6 +46,11 @@ Die Quellen dieser Bibliotheken sind über die Links und über Gcenx/macOS_Wine_
 - **Quelle:** https://github.com/3Shain/dxmt
 - Aether lädt das offizielle Paket nur auf Knopfdruck herunter und legt die Lizenz daneben.
 
+## Sparkle (automatische Updates)
+- **Lizenz:** MIT, Copyright (c) 2006–2013 Andy Matuschak und das Sparkle-Projekt
+- **Quelle:** https://github.com/sparkle-project/Sparkle
+- Liegt als Sparkle.framework im App-Bundle.
+
 ## Apple Game Porting Toolkit / D3DMetal
 Wird von Aether **nicht** mitgeliefert und nicht weiterverteilt. Es unterliegt Apples eigener
 Lizenz und kann nur von Apple bezogen werden. Für DirectX 12 lädt der Nutzer das GPTK selbst bei

@@ -15,6 +15,8 @@ struct AetherApp: App {
         .commands {
             CommandGroup(replacing: .appInfo) {
                 Button("Über Aether") { AboutPanel.show() }
+                Button("Nach Updates suchen …") { appDelegate.updater.checkForUpdates() }
+                    .disabled(!appDelegate.updater.canCheck)
             }
             CommandGroup(replacing: .newItem) {
                 Button("Neue Flasche") {
@@ -35,6 +37,7 @@ struct AetherApp: App {
         Settings {
             SettingsView()
                 .environment(appDelegate.store)
+                .environment(appDelegate.updater)
                 .preferredColorScheme(AppearanceSetting.current.colorScheme)
         }
     }
@@ -45,6 +48,7 @@ struct AetherApp: App {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = BottleStore()
+    let updater = AppUpdater()
     private var emergency: EmergencyQuit?
 
     func applicationDidFinishLaunching(_ notification: Notification) {

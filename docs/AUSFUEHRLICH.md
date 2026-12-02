@@ -89,6 +89,21 @@ Wann D3DMetal genutzt wird:
   Steam mit DXMT läuft, startet Aether Steam einmal mit D3DMetal neu. Wer Spiele direkt in Steam
   startet, stellt die Steam-Flasche am besten auf „D3DMetal“.
 
+## Updates (Sparkle)
+Aether sucht täglich nach Updates (abschaltbar in den Einstellungen, „Nach Updates suchen …“ im
+App-Menü). Dafür nutzt es [Sparkle](https://sparkle-project.org) (MIT-Lizenz). Die Update-Liste
+`appcast.xml` liegt im neuesten GitHub-Release neben `Aether.dmg`
+(`releases/latest/download/appcast.xml`, siehe `SUFeedURL` in `Support/Info.plist`).
+
+Jedes Update ist mit einem EdDSA-Schlüssel signiert. Der geheime Teil liegt nur im Schlüsselbund des
+Maintainers (Konto „aether“), der öffentliche steht als `SUPublicEDKey` in `Support/Info.plist`.
+Einmalig anlegen: `.build/artifacts/sparkle/Sparkle/bin/generate_keys --account aether`
+(öffentlichen Teil später mit `-p --account aether` anzeigen).
+
+Neue Version: `CFBundleShortVersionString` **und** `CFBundleVersion` (Zahl, immer größer) in
+`Support/Info.plist` erhöhen, `scripts/release.sh` ausführen, dann
+`gh release create v<Version> dist/Aether.dmg dist/appcast.xml`.
+
 ## Lizenz
 Der Quellcode von Aether steht unter der [MIT-Lizenz](../LICENSE). Details zu allen Fremdkomponenten: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
