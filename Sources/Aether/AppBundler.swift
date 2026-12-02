@@ -101,8 +101,9 @@ enum AppBundler {
             engineRoot.path,
             fileID(engineLoader),
             fileID(engineNtdll),
+            fileID(unixDir.appendingPathComponent("winebus.so")),   // Controller-Treiber (EngineFixes)
             variant,
-            "layout-7",
+            "layout-8",
         ].joined(separator: "\n")
         if (try? String(contentsOf: stampURL, encoding: .utf8)) == stamp,
            fm.isExecutableFile(atPath: loader.path) {

@@ -89,6 +89,13 @@ Wann D3DMetal genutzt wird:
   Steam mit DXMT läuft, startet Aether Steam einmal mit D3DMetal neu. Wer Spiele direkt in Steam
   startet, stellt die Steam-Flasche am besten auf „D3DMetal“.
 
+## Controller
+Xbox- und PS5-Controller (und die meisten anderen) einfach in den macOS-Systemeinstellungen per
+Bluetooth koppeln. Aether zeigt verbundene Controller samt Akkustand unten in der Seitenleiste
+(`Controllers.swift`, Apples GameController-Framework). In den Spielen erscheinen sie über Wines
+`winebus.sys` mit SDL2 als XInput-Controller, so wie ein Xbox-Controller unter Windows. Details zum
+nachgebauten Treiber: [Engine/README.md](../Engine/README.md#controller-sdl2).
+
 ## Updates (Sparkle)
 Aether sucht täglich nach Updates (abschaltbar in den Einstellungen, „Nach Updates suchen …“ im
 App-Menü). Dafür nutzt es [Sparkle](https://sparkle-project.org) (MIT-Lizenz). Die Update-Liste

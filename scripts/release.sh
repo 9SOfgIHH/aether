@@ -36,6 +36,11 @@ ditto --norsrc --noextattr "$APP" "$STAGE/Aether.app"
 xattr -cr "$STAGE/Aether.app"
 
 echo "→ Signiere mit „$IDENTITY“ (Hardened Runtime) …"
+# Mitgelieferte Engine-Dateien (x86_64, siehe EngineFixes.swift) – die Notarisierung verlangt
+# für jede ausführbare Datei eine Developer-ID-Signatur.
+for f in "$STAGE/Aether.app/Contents/Resources/EngineFixes/"*.so; do
+  codesign --force --options runtime --timestamp --sign "$IDENTITY" "$f"
+done
 # Sparkle von innen nach außen signieren (so verlangt es die Sparkle-Doku).
 SPK="$STAGE/Aether.app/Contents/Frameworks/Sparkle.framework/Versions/B"
 codesign --force --options runtime --timestamp --sign "$IDENTITY" "$SPK/XPCServices/Installer.xpc"

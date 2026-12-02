@@ -39,22 +39,27 @@ struct ContentView: View {
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 210, ideal: 240)
             .safeAreaInset(edge: .bottom) {
-                HStack {
-                    SettingsLink {
-                        Label("Einstellungen", systemImage: "gearshape")
+                VStack(alignment: .leading, spacing: 10) {
+                    ControllerStatusView()
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                    Divider()
+                    HStack {
+                        SettingsLink {
+                            Label("Einstellungen", systemImage: "gearshape")
+                        }
+                        .buttonStyle(.borderless)
+                        Spacer()
+                        Button {
+                            newBottleName = ""
+                            showingNewBottle = true
+                        } label: {
+                            Image(systemName: "plus")
+                        }
+                        .buttonStyle(.borderless)
+                        .help("Neue Flasche anlegen")
                     }
-                    .buttonStyle(.borderless)
-                    Spacer()
-                    Button {
-                        newBottleName = ""
-                        showingNewBottle = true
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Neue Flasche anlegen")
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
                 }
-                .font(.system(size: 13, weight: .medium, design: .rounded))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
             }

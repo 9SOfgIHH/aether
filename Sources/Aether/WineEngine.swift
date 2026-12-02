@@ -35,6 +35,10 @@ struct WineEngine {
         env["WINEPREFIX"] = bottle.prefixURL.path
         env["WINEDEBUG"] = "fixme-all"   // weniger Lärm im Log
         env["WINEMSYNC"] = "1"           // schnellere Synchronisation, wenn der Wine-Build es kann
+        // Controller laufen über SDL2 in winedevice.exe, einem Hintergrundprozess. Ohne diesen
+        // Hinweis bekäme SDL von Apples GameController-Framework (Xbox-, PS5-Controller per
+        // Bluetooth) nur Eingaben, solange es selbst im Vordergrund ist – also nie.
+        env["SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS"] = "1"
 
         switch bottle.graphics {
         case .automatic, .dxmt, .d3dMetal:

@@ -85,6 +85,11 @@ final class BottleStore {
 
     func refreshEngineStatus() {
         engineInstalled = engine.isInstalled
+        if engineInstalled {
+            for name in EngineFixes.apply() {
+                appendLog("ℹ Engine verbessert: \(name) (Controller-Unterstützung über SDL2)\n")
+            }
+        }
         rosettaInstalled = engine.isRosettaInstalled
     }
 

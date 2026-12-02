@@ -23,6 +23,7 @@ Läuft auf Macs mit Apple-Chip (M1 oder neuer) ab macOS 14.
 - Windows-Spiele und `.exe`-Dateien mit einem Klick starten
 - Steam und Epic Games direkt installieren
 - Spiele als eigene App ins Launchpad legen
+- Xbox- und PS5-Controller per Bluetooth
 - DirectX-12-Spiele mit Apples kostenlosem Game Porting Toolkit (Aether zeigt dir, wie)
 
 Spiele mit Anti-Cheat (z. B. Fortnite, Valorant) laufen leider nicht.

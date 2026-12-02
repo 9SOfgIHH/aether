@@ -41,6 +41,24 @@ Wine/CrossOver-Quellcode: GNU LGPL 2.1. Wer die Engine weitergibt, muss den Quel
 Patches mitliefern oder anbieten. „CrossOver“ und „CodeWeavers“ sind Marken von CodeWeavers;
 die Engine heißt deshalb „Aether Engine“.
 
+## Controller (SDL2)
+Wines Controller-Treiber `winebus.sys` nutzt SDL2, um Xbox-, PlayStation- und andere Controller als
+XInput-Controller an die Spiele zu geben. Damit `configure` SDL2 erkennt, muss die SDL-Bibliothek
+in `deps/lib` den Namen `libSDL2-2.0.0.dylib` tragen (Gcenx' Build heißt intern `libSDL2.dylib`,
+dann meldet configure „-lSDL2 not found“):
+```bash
+install_name_tool -id libSDL2-2.0.0.dylib deps/lib/libSDL2-2.0.0.dylib && codesign -f -s - deps/lib/libSDL2-2.0.0.dylib
+```
+Danach steht in `config.h` `#define SONAME_LIBSDL2 "libSDL2-2.0.0.dylib"`.
+
+Beim Build 26.3.0 fehlte das. Darum liefert Aether ein nachgebautes `winebus.so` mit
+(`Support/EngineFixes/winebus.so`, siehe `Sources/Aether/EngineFixes.swift`): `bus_sdl.c` aus
+denselben Quellen mit `-I deps/include/SDL2 -DSONAME_LIBSDL2='"libSDL2-2.0.0.dylib"'` neu übersetzt
+und mit den übrigen Objekten von `dlls/winebus.sys` wie im normalen Build zu `winebus.so` gelinkt.
+Aether ersetzt damit beim Start die Datei in der installierten Engine (Original bleibt als
+`winebus.so.orig`). Aether setzt außerdem `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1`, weil SDL in
+`winedevice.exe` (einem Hintergrundprozess) läuft.
+
 ## Metal-Grafik (DXMT)
 DXMT (github.com/3Shain/dxmt, MIT-Lizenz, Copyright (c) 2023 Feifan He) übersetzt DirectX 10/11
 nach Metal. Aether lädt auf Knopfdruck das offizielle Paket `dxmt-v0.80-builtin.tar.gz`

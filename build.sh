@@ -18,6 +18,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Aether" "$APP/Contents/MacOS/Aether"
 cp Support/Info.plist "$APP/Contents/Info.plist"
 cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# Verbesserte Engine-Dateien (siehe EngineFixes.swift).
+ditto Support/EngineFixes "$APP/Contents/Resources/EngineFixes"
 # Sparkle (automatische Updates) ins Bundle legen.
 mkdir -p "$APP/Contents/Frameworks"
 ditto "$BIN_DIR/Sparkle.framework" "$APP/Contents/Frameworks/Sparkle.framework"

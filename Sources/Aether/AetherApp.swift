@@ -9,6 +9,7 @@ struct AetherApp: App {
         WindowGroup("Aether") {
             ContentView()
                 .environment(appDelegate.store)
+                .environment(appDelegate.controllers)
                 .preferredColorScheme(AppearanceSetting.current.colorScheme)
                 .frame(minWidth: 860, minHeight: 560)
         }
@@ -49,6 +50,7 @@ struct AetherApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = BottleStore()
     let updater = AppUpdater()
+    let controllers = ControllerMonitor()
     private var emergency: EmergencyQuit?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
