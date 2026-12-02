@@ -5,6 +5,8 @@ Aether ist eine kostenlose, quelloffene Mac-App (nur Apple-Chips ab M1, macOS 14
 
 > **English:** Aether is a free, open-source macOS app (Apple silicon, macOS 14+) that runs Windows programs and games using the Aether Engine, a build of Wine. Download the latest `.dmg` from [Releases](https://github.com/9SOfgIHH/aether/releases), drag Aether into Applications (first launch: System Settings → Privacy & Security → “Open Anyway”, the app is signed but not yet notarized) and click “Install Aether Engine” on first launch. App code: MIT. Engine: Wine, LGPL 2.1 (source in the release). See `THIRD_PARTY_NOTICES.md`.
 
+> ⚠️ **Hinweis:** Aether ist mit einer Apple-Developer-ID signiert, aber **noch nicht von Apple notarisiert**. Beim ersten Öffnen zeigt macOS deshalb eine Warnung. Die App muss einmal von Hand freigegeben werden (siehe Schritt 3 unten). Danach startet sie ganz normal.
+
 ## Herunterladen
 1. Die neueste `Aether-….dmg` unter [Releases](https://github.com/9SOfgIHH/aether/releases) laden.
 2. Öffnen und Aether in den Ordner „Programme“ ziehen.
