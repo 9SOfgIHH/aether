@@ -1,0 +1,61 @@
+--- a/dlls/winemac.drv/cocoa_app.m	2026-12-02 01:57:21
++++ b/dlls/winemac.drv/cocoa_app.m	2026-12-02 01:57:35
+@@ -127,6 +127,21 @@
+ @end
+ 
+ 
++/* AETHER: Name des Windows-Programms (Wine schreibt argv[0] auf den Windows-Pfad um). */
++static NSString *aether_windows_exe_name(void)
++{
++    NSString *winPath = [[[NSProcessInfo processInfo] arguments] firstObject];
++    return [[[winPath componentsSeparatedByString:@"\\"] lastObject] lowercaseString];
++}
++
++/* AETHER: Launcher-Prozesse (Steam) beim harten Beenden auslassen. */
++static BOOL aether_is_launcher_process(void)
++{
++    NSString *name = aether_windows_exe_name();
++    return [@[ @"steam.exe", @"steamwebhelper.exe", @"steamservice.exe",
++               @"epicgameslauncher.exe", @"epicwebhelper.exe" ] containsObject:name];
++}
++
+ @implementation WineApplicationController
+ 
+     @synthesize keyboardType, lastFlagsChanged;
+@@ -992,8 +1007,10 @@
+ 
+             BOOL active = [NSApp isActive];
+ 
++            /* AETHER: Bildschirme beim Auflösungswechsel NICHT exklusiv einfangen. Sonst gehen
++               ⌘Tab, Mission Control und Dock nicht mehr, und ein hängendes Spiel sperrt den Mac. */
+             if ([originalDisplayModes count] || displaysCapturedForFullscreen ||
+-                !active || CGCaptureAllDisplays() == CGDisplayNoErr)
++                !active || TRUE)
+             {
+                 if (active)
+                 {
+@@ -2561,6 +2578,24 @@
+ 
+         [eventQueuesLock unlock];
+ 
++        /* AETHER: ⌘Q muss ein Spiel zuverlässig beenden – auch wenn es WM_CLOSE ignoriert oder
++           hängt. Nach 4 s Auflösung zurücksetzen und nur diesen Prozess beenden. */
++        if (ret == NSTerminateLater && event->app_quit_requested.reason == QUIT_REASON_NONE
++            && !aether_is_launcher_process())
++        {
++            static BOOL force_quit_scheduled;
++            if (!force_quit_scheduled)
++            {
++                force_quit_scheduled = TRUE;
++                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC),
++                               dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
++                    CGRestorePermanentDisplayConfiguration();
++                    CGReleaseAllDisplays();
++                    _exit(0);
++                });
++            }
++        }
++
+         macdrv_release_event(event);
+ 
+         return ret;

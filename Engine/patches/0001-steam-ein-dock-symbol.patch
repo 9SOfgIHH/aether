@@ -1,0 +1,18 @@
+--- a/dlls/winemac.drv/cocoa_app.m	2026-11-30 16:08:30
++++ b/dlls/winemac.drv/cocoa_app.m	2026-11-30 16:08:30
+@@ -315,6 +315,15 @@
+                 });
+ 
+                 exeName = [NSRunningApplication currentApplication].executableURL.lastPathComponent;
++                /* AETHER: Wine schreibt argv[0] auf den Windows-Pfad um (z.B. "C:\\…\\steam.exe").
++                   steam.exe zeigt nur ein kurzes Startfenster; das eigentliche Fenster gehört dem
++                   steamwebhelper. Ohne das hätte Steam zwei Dock-Symbole. */
++                {
++                    NSString *winPath = [[[NSProcessInfo processInfo] arguments] firstObject];
++                    NSString *winName = [[winPath componentsSeparatedByString:@"\\"] lastObject];
++                    if (winName && [@[ @"steam.exe" ] containsObject:[winName lowercaseString]])
++                        exeName = @"GOG Galaxy Notifications Renderer.exe"; /* gleiche Behandlung wie Hack 24141 */
++                }
+                 if ([blacklistedProcesses containsObject:exeName])
+                 {
+                     /* Try to honor the activation request regardless. */

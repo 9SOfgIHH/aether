@@ -1,0 +1,12 @@
+.build/
+build/
+.swiftpm/
+xcuserdata/
+.DS_Store
+dist/
+*.p12
+*.cer
+*.mobileprovision
+.env
+Design/steam-login-test.png
+Design/preview.png

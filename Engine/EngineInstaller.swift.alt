@@ -1,0 +1,204 @@
+import Foundation
+
+/// Lädt eine fertige Wine-Engine für macOS herunter und legt sie nach
+/// ~/Library/Application Support/Aether/Engine/wine.
+///
+/// Quelle: die Open-Source-Builds von Gcenx (github.com/Gcenx/macOS_Wine_builds).
+/// Aether fragt die GitHub-API nach der neuesten Version und sucht sich das passende Paket.
+@MainActor
+@Observable
+final class EngineInstaller {
+    enum Phase: Equatable {
+        case idle
+        case checking
+        case downloading(progress: Double)
+        case extracting
+        case done(version: String)
+        case failed(message: String)
+    }
+
+    enum Channel: String, CaseIterable, Identifiable {
+        case stable, staging, devel
+        var id: String { rawValue }
+    }
+
+    var phase: Phase = .idle
+    /// Welche Engine gerade geladen wird.
+    var installingFlavor: EngineFlavor?
+
+    var isBusy: Bool {
+        switch phase {
+        case .checking, .downloading, .extracting: true
+        default: false
+        }
+    }
+
+    private static func releasesAPI(_ flavor: EngineFlavor) -> URL {
+        URL(string: "https://api.github.com/repos/\(flavor.repository)/releases?per_page=50")!
+    }
+    private static func versionFile(_ flavor: EngineFlavor) -> URL {
+        flavor.root.appendingPathComponent("version.txt")
+    }
+
+    static func installedVersion(_ flavor: EngineFlavor = .stable) -> String? {
+        try? String(contentsOf: versionFile(flavor), encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    func install(flavor: EngineFlavor = .stable) async {
+        installingFlavor = flavor
+        defer { installingFlavor = nil }
+        do {
+            phase = .checking
+            let releases = try await fetchReleases(flavor)
+            guard let (release, asset) = Self.pickAsset(from: releases, flavor: flavor) else {
+                throw InstallError.noMatchingAsset
+            }
+
+            phase = .downloading(progress: 0)
+            let archive = try await download(asset.browserDownloadURL, fileName: asset.name)
+
+            phase = .extracting
+            try await Self.extract(archive: archive, into: flavor.root)
+            try? FileManager.default.removeItem(at: archive)
+
+            let version = "\(release.tagName) (\(asset.name))"
+            try version.write(to: Self.versionFile(flavor), atomically: true, encoding: .utf8)
+            phase = .done(version: version)
+        } catch {
+            phase = .failed(message: error.localizedDescription)
+        }
+    }
+
+    private struct Release: Decodable {
+        let tagName: String
+        let assets: [Asset]
+        enum CodingKeys: String, CodingKey { case tagName = "tag_name", assets }
+    }
+
+    private struct Asset: Decodable {
+        let name: String
+        let size: Int
+        let browserDownloadURL: URL
+        enum CodingKeys: String, CodingKey { case name, size, browserDownloadURL = "browser_download_url" }
+    }
+
+    enum InstallError: LocalizedError {
+        case noMatchingAsset
+        case extractFailed(String)
+        case wineNotFoundInArchive
+
+        var errorDescription: String? {
+            switch self {
+            case .noMatchingAsset: "In der neuesten Version wurde kein passendes Engine-Paket gefunden."
+            case .extractFailed(let output): "Entpacken fehlgeschlagen: \(output)"
+            case .wineNotFoundInArchive: "Im heruntergeladenen Paket war keine Aether Engine."
+            }
+        }
+    }
+
+    private func fetchReleases(_ flavor: EngineFlavor) async throws -> [Release] {
+        var request = URLRequest(url: Self.releasesAPI(flavor))
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.setValue("Aether", forHTTPHeaderField: "User-Agent")
+        let data = try await Downloader.data(for: request, step: "Versionsliste von GitHub laden")
+        do {
+            return try JSONDecoder().decode([Release].self, from: data)
+        } catch {
+            throw Downloader.DownloadError.step("Versionsliste von GitHub lesen", error)
+        }
+    }
+
+    /// Sucht z.B. „wine-stable-11.0_1-osx64.tar.xz“ in der neuesten Version, die diesen Kanal hat.
+    /// (Gcenx veröffentlicht stable nicht in jeder Version – die neueste hat oft nur devel/staging.)
+    /// Dateinamen z.B. „wine-staging-11.21-macos-x64.tar.xz“ (früher „…-osx64…“) oder
+    /// „game-porting-toolkit-3.0-3.tar.xz“.
+    private static func pickAsset(from releases: [Release], flavor: EngineFlavor) -> (Release, Asset)? {
+        func archives(_ release: Release) -> [Asset] {
+            release.assets.filter {
+                let name = $0.name.lowercased()
+                return name.hasPrefix(flavor.assetPrefix) && (name.hasSuffix(".tar.xz") || name.hasSuffix(".tar.gz"))
+            }
+        }
+        for release in releases {
+            if let asset = archives(release).first(where: { $0.name.lowercased().contains(flavor.assetKeyword) }) {
+                return (release, asset)
+            }
+        }
+        for release in releases {
+            if let asset = archives(release).first { return (release, asset) }
+        }
+        return nil
+    }
+
+    /// Lädt das Archiv per Download-Task nach ~/Library/Caches/Aether (direkt auf die Platte).
+    private func download(_ url: URL, fileName: String) async throws -> URL {
+        let target = Downloader.cacheDirectory.appendingPathComponent(fileName)
+        let file = try await Downloader.download(url, to: target, step: "Aether Engine herunterladen") { [weak self] progress in
+            self?.phase = .downloading(progress: progress)
+        }
+        phase = .downloading(progress: 1)
+        return file
+    }
+
+    /// Entpackt das Archiv und verschiebt den Ordner mit bin/wine nach Engine/wine.
+    private nonisolated static func extract(archive: URL, into root: URL) async throws {
+        let fm = FileManager.default
+        let workDir = fm.temporaryDirectory.appendingPathComponent("aether-extract-\(UUID().uuidString)")
+        try fm.createDirectory(at: workDir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: workDir) }
+
+        let output = try await runProcess("/usr/bin/tar", ["-xf", archive.path, "-C", workDir.path])
+        if let status = output.status, status != 0 {
+            throw InstallError.extractFailed(output.text)
+        }
+
+        guard let wineDir = findWineDirectory(in: workDir) else {
+            throw InstallError.wineNotFoundInArchive
+        }
+
+        let destination = root.appendingPathComponent("wine", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        if fm.fileExists(atPath: destination.path) {
+            try fm.removeItem(at: destination)
+        }
+        try fm.moveItem(at: wineDir, to: destination)
+
+        _ = try? await runProcess("/usr/bin/xattr", ["-dr", "com.apple.quarantine", destination.path])
+    }
+
+    private nonisolated static func findWineDirectory(in root: URL) -> URL? {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: [.isDirectoryKey]) else {
+            return nil
+        }
+        for case let url as URL in enumerator {
+            let bin = url.appendingPathComponent("bin")
+            if fm.isExecutableFile(atPath: bin.appendingPathComponent("wine64").path)
+                || fm.isExecutableFile(atPath: bin.appendingPathComponent("wine").path) {
+                return url
+            }
+        }
+        return nil
+    }
+
+    private nonisolated static func runProcess(_ path: String, _ arguments: [String]) async throws -> (status: Int32?, text: String) {
+        try await withCheckedThrowingContinuation { continuation in
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: path)
+            process.arguments = arguments
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = pipe
+            process.terminationHandler = { proc in
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                continuation.resume(returning: (proc.terminationStatus, String(decoding: data, as: UTF8.self)))
+            }
+            do {
+                try process.run()
+            } catch {
+                continuation.resume(throwing: error)
+            }
+        }
+    }
+}

@@ -1,0 +1,53 @@
+--- a/dlls/kernelbase/process.c	2026-11-30 16:36:35
++++ b/dlls/kernelbase/process.c	2026-12-02 00:47:16
+@@ -503,6 +503,22 @@
+ /**********************************************************************
+  *           CreateProcessInternalW   (kernelbase.@)
+  */
++/* AETHER: Chromium-/Electron-Programme (Steam-Oberfläche, Electron-Spiele, Launcher) erkennt man an
++ * v8_context_snapshot.bin neben der exe. */
++static BOOL is_chromium_app( const WCHAR *app_name )
++{
++    WCHAR path[MAX_PATH];
++    const WCHAR *slash;
++    SIZE_T len;
++
++    if (!app_name || !(slash = wcsrchr( app_name, '\\' ))) return FALSE;
++    len = slash - app_name + 1;
++    if (len + ARRAY_SIZE(L"v8_context_snapshot.bin") > ARRAY_SIZE(path)) return FALSE;
++    memcpy( path, app_name, len * sizeof(WCHAR) );
++    lstrcpyW( path + len, L"v8_context_snapshot.bin" );
++    return GetFileAttributesW( path ) != INVALID_FILE_ATTRIBUTES;
++}
++
+ BOOL WINAPI DECLSPEC_HOTPATCH CreateProcessInternalW( HANDLE token, const WCHAR *app_name, WCHAR *cmd_line,
+                                                       SECURITY_ATTRIBUTES *process_attr,
+                                                       SECURITY_ATTRIBUTES *thread_attr,
+@@ -567,6 +583,27 @@
+         }
+     }
+ 
++    /* AETHER HACK: Steams Oberfläche (steamwebhelper, Chromium/CEF) malt das Fensterbild aus einem
++     * separaten GPU-Prozess per GDI in ein Fenster, das dem Browser-Prozess gehört. Mit dem Mac-
++     * Treiber kommt Zeichnen in Fenster anderer Prozesse nie an -> schwarzes Fenster. Mit
++     * --in-process-gpu läuft die Bildausgabe im Browser-Prozess selbst. Steam reicht diesen
++     * Schalter nicht weiter, darum setzt die Engine ihn hier beim Start des Hauptprozesses. */
++    if (tidy_cmdline && !wcsstr( tidy_cmdline, L"--type=" ) && !wcsstr( tidy_cmdline, L"--in-process-gpu" )
++        && (wcsstr( tidy_cmdline, L"steamwebhelper.exe" ) || is_chromium_app( app_name )))
++    {
++        static const WCHAR extra[] = L" --in-process-gpu";
++        SIZE_T len = lstrlenW( tidy_cmdline );
++        WCHAR *patched = RtlAllocateHeap( GetProcessHeap(), 0, (len + ARRAY_SIZE(extra)) * sizeof(WCHAR) );
++        if (patched)
++        {
++            memcpy( patched, tidy_cmdline, len * sizeof(WCHAR) );
++            memcpy( patched + len, extra, sizeof(extra) );
++            if (tidy_cmdline != cmd_line) RtlFreeHeap( GetProcessHeap(), 0, tidy_cmdline );
++            tidy_cmdline = patched;
++            FIXME( "HACK: steamwebhelper mit --in-process-gpu gestartet\n" );
++        }
++    }
++
+     /* Warn if unsupported features are used */
+ 
+     if (flags & (IDLE_PRIORITY_CLASS | HIGH_PRIORITY_CLASS | REALTIME_PRIORITY_CLASS |
