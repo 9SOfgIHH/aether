@@ -15,7 +15,7 @@ IDENTITY="${AETHER_SIGN_IDENTITY:-Developer ID Application}"
 PROFILE="${AETHER_NOTARY_PROFILE:-aether}"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Support/Info.plist)"
 APP="build/Aether.app"
-DMG="dist/Aether-$VERSION.dmg"
+DMG="dist/Aether.dmg"
 
 bash build.sh release
 
