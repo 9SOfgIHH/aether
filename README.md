@@ -26,6 +26,8 @@ Läuft auf Macs mit Apple-Chip (M1 oder neuer) ab macOS 14.
 - Xbox- und PS5-Controller per Bluetooth
 - DirectX-12-Spiele mit Apples kostenlosem Game Porting Toolkit (Aether zeigt dir, wie)
 
+Bei jedem Spiel siehst du, ob es läuft, und kannst deine Erfahrung mit einem Klick melden.
+
 Spiele mit Anti-Cheat (z. B. Fortnite, Valorant) laufen leider nicht.
 
 ---

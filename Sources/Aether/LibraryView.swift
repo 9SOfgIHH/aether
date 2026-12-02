@@ -142,6 +142,7 @@ struct GameCard: View {
     var previewHover = false
 
     @State private var hoveringState = false
+    @State private var reporting = false
     private var hovering: Bool { hoveringState || previewHover }
     @State private var cover: NSImage?
 
@@ -160,6 +161,11 @@ struct GameCard: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(alignment: .topLeading) {
                 if isRunning { StatusPill(text: "Läuft", color: .green).padding(10) }
+            }
+            .overlay(alignment: .topTrailing) {
+                if let compat = store.compatibility.entry(steamAppID: entry.game.appID), !isRunning || hovering {
+                    CompatibilityBadge(entry: compat, compact: true).padding(10)
+                }
             }
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -186,6 +192,7 @@ struct GameCard: View {
                 Button("Spielen") { store.runSteamGame(appID: entry.game.appID, in: entry.bottleID) }
                 Button("Mac-App (neu) erstellen") { store.createGameApp(entry.game, in: entry.bottleID) }
             }
+            Button("Kompatibilität melden …") { reporting = true }
             Divider()
             Button("Spiel löschen …", role: .destructive, action: onDelete)
                 .disabled(store.deletingGames[entry.game.appID] != nil)
@@ -197,6 +204,12 @@ struct GameCard: View {
             }
         }
         .task(id: entry.id) { await loadCover() }
+        .sheet(isPresented: $reporting) {
+            CompatibilityReportSheet(
+                gameName: entry.game.name, steamAppID: entry.game.appID,
+                graphics: store.bottle(entry.bottleID)?.graphics.label ?? "?",
+                current: store.compatibility.entry(steamAppID: entry.game.appID))
+        }
     }
 
     @ViewBuilder

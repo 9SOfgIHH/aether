@@ -26,6 +26,8 @@ final class BottleStore {
     @ObservationIgnored private var gameTimer: Timer?
     let dxmt = DXMTInstaller()
     let d3dMetal = D3DMetalInstaller()
+    /// Läuft/Tricks/Läuft nicht pro Spiel (compatibility.json aus dem GitHub-Repo).
+    let compatibility = CompatibilityStore()
     /// Ein Spiel braucht DirectX 12, aber D3DMetal fehlt noch: Aether zeigt dann den Hinweis zum GPTK.
     var gptkRequest: GPTKRequest?
     /// Mit welcher Grafik ein laufendes Programm (vor allem Steam) gestartet wurde.
@@ -200,6 +202,9 @@ final class BottleStore {
         // damit auch Steams eigener „Spielen“-Knopf z.B. -dx11 nutzt.
         if program.name == Launcher.steam.programName {
             var options = SteamLibrary.defaultArguments
+            for entry in compatibility.entries {
+                if let id = entry.steam, let args = entry.args, options[id] == nil { options[id] = args }
+            }
             for game in steamGames[bottleID] ?? [] where options[game.appID] == nil {
                 let auto = SteamLibrary.automaticArguments(for: SteamLibrary.engine(of: game, in: bottle))
                 if !auto.isEmpty { options[game.appID] = auto }
@@ -912,6 +917,8 @@ final class BottleStore {
         guard let bottle = bottle(bottleID) else { return [] }
         if let own = bottle.gameArguments?[appID] { return own }
         if let preset = SteamLibrary.defaultArguments[appID] { return preset }
+        // Trick aus der Kompatibilitätsliste (z.B. „-dx11“).
+        if let args = compatibility.entry(steamAppID: appID)?.args { return args }
         // Sonst je nach Spiel-Engine automatisch DirectX 11 erzwingen.
         guard let game = steamGames[bottleID]?.first(where: { $0.appID == appID }) else { return [] }
         return SteamLibrary.automaticArguments(for: SteamLibrary.engine(of: game, in: bottle))

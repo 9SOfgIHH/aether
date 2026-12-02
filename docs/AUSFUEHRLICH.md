@@ -66,6 +66,10 @@ Aether braucht die Aether Engine. Am einfachsten im gelben Hinweis auf „Aether
 | `DXMTInstaller.swift` | Lädt DXMT (DirectX 10/11 → Metal) |
 | `D3DMetal.swift` | Übernimmt D3DMetal aus Apples GPTK-DMG, erkennt DirectX-12-Spiele |
 | `GPTKViews.swift` | Fenster „DirectX 12 einrichten“ |
+| `Compatibility.swift` | Kompatibilitätsliste laden, Schilder, „Kompatibilität melden“ |
+| `Controllers.swift` | Zeigt verbundene Controller an |
+| `EngineFixes.swift` | Spielt verbesserte Engine-Dateien ein (Controller-Treiber mit SDL2) |
+| `Updater.swift` | Automatische Updates (Sparkle) |
 | `AppBundler.swift` | Baut pro Programm ein kleines App-Bundle mit den passenden Grafik-DLLs |
 
 ## DirectX 12 (D3DMetal)
@@ -88,6 +92,26 @@ Wann D3DMetal genutzt wird:
 - Steam-Spiele laufen mit Steams Grafik-DLLs. Startet man ein DirectX-12-Spiel über Aether, während
   Steam mit DXMT läuft, startet Aether Steam einmal mit D3DMetal neu. Wer Spiele direkt in Steam
   startet, stellt die Steam-Flasche am besten auf „D3DMetal“.
+
+## Kompatibilitätsliste
+Auf den Spielkarten zeigt Aether ein Schild: **Läuft**, **Läuft mit Tricks** oder **Läuft nicht**.
+Die Liste ist die Datei [`compatibility.json`](../compatibility.json) hier im Repo, ganz ohne eigenen
+Server. Aether liefert eine Kopie mit und lädt einmal am Tag die aktuelle Fassung von GitHub
+(`Compatibility.swift`). Steht bei einem Eintrag `args` (z.B. `["-dx11"]`), nutzt Aether diese
+Startargumente automatisch, solange der Nutzer keine eigenen gesetzt hat.
+
+**Melden:** Rechtsklick auf ein Spiel → „Kompatibilität melden …“ (oder „Melden …“ in der Flasche).
+Aether öffnet ein vorausgefülltes [GitHub-Issue](https://github.com/9SOfgIHH/aether/issues?q=label%3Akompatibilit%C3%A4t)
+mit Spiel, Status, Aether-/macOS-Version und Mac-Modell. Der Nutzer sieht alles vor dem Abschicken.
+
+**Eintragen (Maintainer):** bestätigte Meldung in `compatibility.json` übernehmen, `updated` auf das
+heutige Datum setzen, committen und pushen. Ab dem nächsten Tag sehen alle Aether-Nutzer den Eintrag.
+
+```json
+{ "steam": "4678800", "name": "Train Sim World 7", "status": "tricks",
+  "note": "Startet mit -dx11 über Metal.", "args": ["-dx11"], "tested": "2026-12-01" }
+```
+`status` ist `laeuft`, `tricks` oder `laeuft-nicht`. Spiele ohne Steam statt `steam` mit `"exe": "Spiel.exe"`.
 
 ## Controller
 Xbox- und PS5-Controller (und die meisten anderen) einfach in den macOS-Systemeinstellungen per

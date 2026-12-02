@@ -18,6 +18,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Aether" "$APP/Contents/MacOS/Aether"
 cp Support/Info.plist "$APP/Contents/Info.plist"
 cp Support/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# Kompatibilitätsliste (mitgelieferte Kopie; Aether lädt täglich die aktuelle von GitHub).
+cp compatibility.json "$APP/Contents/Resources/compatibility.json"
 # Verbesserte Engine-Dateien (siehe EngineFixes.swift).
 ditto Support/EngineFixes "$APP/Contents/Resources/EngineFixes"
 # Sparkle (automatische Updates) ins Bundle legen.

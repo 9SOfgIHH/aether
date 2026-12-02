@@ -1,0 +1,37 @@
+name: Kompatibilität melden
+description: Wie läuft ein Spiel in Aether? (Aether füllt das meiste selbst aus.)
+title: "[Kompatibilität] "
+labels: ["kompatibilität"]
+body:
+  - type: input
+    id: spiel
+    attributes:
+      label: Spiel
+      placeholder: z.B. Hollow Knight
+    validations:
+      required: true
+  - type: input
+    id: steam_appid
+    attributes:
+      label: Steam-AppID
+      description: Leer lassen, wenn das Spiel nicht von Steam ist.
+  - type: dropdown
+    id: status
+    attributes:
+      label: Wie läuft es?
+      options:
+        - Läuft
+        - Läuft mit Tricks
+        - Läuft nicht
+    validations:
+      required: true
+  - type: textarea
+    id: notiz
+    attributes:
+      label: Was ist dir aufgefallen?
+      description: Bei „mit Tricks“ bitte den Trick nennen (z.B. Startargument -dx11, Grafik D3DMetal).
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: Aether-Version, macOS-Version, Mac-Modell, Grafik-Einstellung

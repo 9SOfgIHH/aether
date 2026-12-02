@@ -304,7 +304,12 @@ struct ProgramRow: View {
                 .resizable()
                 .frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 2) {
-                Text(program.name).font(.headline)
+                HStack(spacing: 8) {
+                    Text(program.name).font(.headline)
+                    if let compat = store.compatibility.entry(exe: program.exeURL) {
+                        CompatibilityBadge(entry: compat, compact: true)
+                    }
+                }
                 Text(program.exePath)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -347,6 +352,7 @@ struct GameRow: View {
     let game: SteamGame
     let bottleID: Bottle.ID
     @State private var argumentText = ""
+    @State private var reporting = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -355,7 +361,12 @@ struct GameRow: View {
                 .foregroundStyle(.tint)
                 .frame(width: 32)
             VStack(alignment: .leading, spacing: 2) {
-                Text(game.name).font(.headline)
+                HStack(spacing: 8) {
+                    Text(game.name).font(.headline)
+                    if let compat = store.compatibility.entry(steamAppID: game.appID) {
+                        CompatibilityBadge(entry: compat, compact: true)
+                    }
+                }
                 if game.isInstalled {
                     Text(GameAppMaker.exists(for: game, in: store.gameAppsFolder)
                          ? "Mac-App in Launchpad vorhanden" : "Installiert")
@@ -381,6 +392,9 @@ struct GameRow: View {
                     }
                 Button("Mac-App erstellen") { store.createGameApp(game, in: bottleID) }
                     .buttonStyle(.borderless)
+                Button("Melden …") { reporting = true }
+                    .buttonStyle(.borderless)
+                    .help("Wie läuft das Spiel? Deine Erfahrung hilft anderen.")
                 Button {
                     store.runSteamGame(appID: game.appID, in: bottleID)
                 } label: {
@@ -391,5 +405,11 @@ struct GameRow: View {
         }
         .padding(12)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.06)))
+        .sheet(isPresented: $reporting) {
+            CompatibilityReportSheet(
+                gameName: game.name, steamAppID: game.appID,
+                graphics: store.bottle(bottleID)?.graphics.label ?? "?",
+                current: store.compatibility.entry(steamAppID: game.appID))
+        }
     }
 }

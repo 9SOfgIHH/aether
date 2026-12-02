@@ -1,0 +1,37 @@
+{
+  "updated": "2026-12-02",
+  "games": [
+    {
+      "steam": "4678800",
+      "name": "Train Sim World 7",
+      "status": "tricks",
+      "note": "Startet mit -dx11 über Metal (DXMT). Aether setzt das automatisch.",
+      "args": ["-dx11"],
+      "tested": "2026-12-01"
+    },
+    {
+      "steam": "359550",
+      "name": "Tom Clancy's Rainbow Six Siege",
+      "status": "laeuft-nicht",
+      "note": "Anti-Cheat (BattlEye) blockiert Wine."
+    },
+    {
+      "steam": "578080",
+      "name": "PUBG: BATTLEGROUNDS",
+      "status": "laeuft-nicht",
+      "note": "Anti-Cheat blockiert Wine."
+    },
+    {
+      "steam": "1172470",
+      "name": "Apex Legends",
+      "status": "laeuft-nicht",
+      "note": "Anti-Cheat (Easy Anti-Cheat) blockiert Wine."
+    },
+    {
+      "steam": "1085660",
+      "name": "Destiny 2",
+      "status": "laeuft-nicht",
+      "note": "Anti-Cheat (BattlEye) blockiert Wine."
+    }
+  ]
+}
