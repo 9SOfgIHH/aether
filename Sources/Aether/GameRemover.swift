@@ -76,6 +76,13 @@ enum GameRemover {
             do {
                 try fm.removeItem(at: item.url)   // endgültig, kein Papierkorb
                 freed += item.bytes
+                // Leeren Hersteller-Ordner (…/LocalLow/<Studio>/<Spiel>) ebenfalls entfernen.
+                let parent = item.url.deletingLastPathComponent()
+                let roots: Set<String> = ["Local", "LocalLow", "Roaming", "My Games", "Documents", "Saved Games"]
+                if item.kind == .saves, !roots.contains(parent.lastPathComponent),
+                   (try? fm.contentsOfDirectory(atPath: parent.path))?.isEmpty == true {
+                    try? fm.removeItem(at: parent)
+                }
             } catch {
                 errors.append("\(item.label): \(error.localizedDescription)")
             }
