@@ -19,19 +19,27 @@ DMG="dist/Aether-$VERSION.dmg"
 
 bash build.sh release
 
-echo "→ Signiere mit „$IDENTITY“ (Hardened Runtime) …"
-codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"
-codesign --verify --strict --verbose=2 "$APP"
-
-echo "→ Erstelle $DMG …"
+# Saubere Kopie außerhalb des Projektordners: Finder/iCloud hängen sonst
+# Zusatzattribute an, die eine Developer-ID-Signatur ungültig machen.
 mkdir -p dist
 STAGE="$(mktemp -d)"
-cp -R "$APP" "$STAGE/"
+ditto --norsrc --noextattr "$APP" "$STAGE/Aether.app"
+xattr -cr "$STAGE/Aether.app"
+
+echo "→ Signiere mit „$IDENTITY“ (Hardened Runtime) …"
+codesign --force --options runtime --timestamp --sign "$IDENTITY" "$STAGE/Aether.app"
+codesign --verify --strict --verbose=2 "$STAGE/Aether.app"
+
+echo "→ Erstelle $DMG …"
 ln -s /Applications "$STAGE/Programme"
 rm -f "$DMG"
 hdiutil create -volname "Aether $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
 rm -rf "$STAGE"
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
+
+if [ "${SKIP_NOTARIZE:-0}" = "1" ]; then
+  shasum -a 256 "$DMG"; echo "✓ Fertig (ohne Notarisierung): $DMG"; exit 0
+fi
 
 echo "→ Notarisiere (dauert meist 1–5 Minuten) …"
 xcrun notarytool submit "$DMG" --keychain-profile "$PROFILE" --wait

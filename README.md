@@ -3,13 +3,14 @@
 Windows-Programme und Spiele auf dem Mac ans Licht bringen.
 Aether ist eine kostenlose, quelloffene Mac-App (nur Apple-Chips ab M1, macOS 14 Sonoma oder neuer), die `.exe`-Dateien mit der Aether Engine (auf Basis von Wine) startet.
 
-> **English:** Aether is a free, open-source macOS app (Apple silicon, macOS 14+) that runs Windows programs and games using the Aether Engine, a build of Wine. Download the latest `.dmg` from [Releases](https://github.com/9SOfgIHH/aether/releases), drag Aether into Applications and click “Install Aether Engine” on first launch. App code: MIT. Engine: Wine, LGPL 2.1 (source in the release). See `THIRD_PARTY_NOTICES.md`.
+> **English:** Aether is a free, open-source macOS app (Apple silicon, macOS 14+) that runs Windows programs and games using the Aether Engine, a build of Wine. Download the latest `.dmg` from [Releases](https://github.com/9SOfgIHH/aether/releases), drag Aether into Applications (first launch: System Settings → Privacy & Security → “Open Anyway”, the app is signed but not yet notarized) and click “Install Aether Engine” on first launch. App code: MIT. Engine: Wine, LGPL 2.1 (source in the release). See `THIRD_PARTY_NOTICES.md`.
 
 ## Herunterladen
 1. Die neueste `Aether-….dmg` unter [Releases](https://github.com/9SOfgIHH/aether/releases) laden.
-2. Öffnen und Aether in den Ordner „Programme“ ziehen. Die App ist von Apple notarisiert, es kommt keine Warnung.
-3. Beim ersten Start oben im gelben Hinweis auf **„Aether Engine installieren“** klicken (einmalig, etwa 235 MB).
-4. Falls noch nicht vorhanden, Rosetta 2 installieren: `softwareupdate --install-rosetta`
+2. Öffnen und Aether in den Ordner „Programme“ ziehen.
+3. **Erster Start:** Die App ist mit einer Apple-Developer-ID signiert, aber noch nicht notarisiert. macOS zeigt deshalb beim ersten Öffnen eine Warnung. So geht es trotzdem: Aether einmal öffnen, die Meldung schließen, dann **Systemeinstellungen → Datenschutz & Sicherheit** und unten bei „Aether“ auf **„Dennoch öffnen“** klicken. Das ist nur einmal nötig.
+4. Danach oben im gelben Hinweis auf **„Aether Engine installieren“** klicken (einmalig, etwa 235 MB).
+5. Falls noch nicht vorhanden, Rosetta 2 installieren: `softwareupdate --install-rosetta`
 
 ## Selbst bauen
 
@@ -70,6 +71,6 @@ Spiele mit Kernel-Anti-Cheat (z.B. Fortnite, Valorant, GTA Online) laufen mit Wi
 ```bash
 bash scripts/release.sh
 ```
-Baut, signiert (Developer ID, Hardened Runtime) und notarisiert `dist/Aether-<Version>.dmg`. Einmalig nötig: `xcrun notarytool store-credentials aether --apple-id … --team-id …`.
+Baut, signiert (Developer ID, Hardened Runtime) und notarisiert `dist/Aether-<Version>.dmg`. Ohne Notarisierung: `SKIP_NOTARIZE=1 bash scripts/release.sh`. Einmalig nötig: `xcrun notarytool store-credentials aether --apple-id … --team-id …`.
 
 Aether steht in keiner Verbindung zu CodeWeavers, Valve, Epic Games oder Apple.
