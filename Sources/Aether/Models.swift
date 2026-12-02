@@ -30,14 +30,14 @@ enum GraphicsBackend: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// In der Auswahl angeboten (D3DMetal/DXVK sind noch nicht eingebaut).
-    static var selectable: [GraphicsBackend] { [.automatic, .dxmt, .wined3d] }
+    /// In der Auswahl angeboten (DXVK ist noch nicht eingebaut).
+    static var selectable: [GraphicsBackend] { [.automatic, .dxmt, .d3dMetal, .wined3d] }
 
     var label: String {
         switch self {
-        case .automatic: "Automatisch (Metal, falls verfügbar)"
+        case .automatic: "Automatisch (Metal, DirectX 12 über D3DMetal)"
         case .dxmt: "Metal – DXMT (DirectX 10/11)"
-        case .d3dMetal: "D3DMetal (DirectX 11/12)"
+        case .d3dMetal: "Metal – D3DMetal von Apple (DirectX 11/12)"
         case .dxvk: "DXVK + MoltenVK (DirectX 9–11)"
         case .wined3d: "OpenGL (langsam, Rückfallebene)"
         }
@@ -45,6 +45,24 @@ enum GraphicsBackend: String, Codable, CaseIterable, Identifiable {
 
     /// DirectX 10/11 über DXMT (Metal) übersetzen.
     var usesDXMT: Bool { self == .automatic || self == .dxmt }
+}
+
+/// Was ein Programm beim Start tatsächlich bekommt (aus der Einstellung und dem Spiel ermittelt).
+enum RenderBackend: String {
+    /// Wines eigene Übersetzung (OpenGL; DirectX 12 über vkd3d).
+    case wined3d
+    /// DXMT für DirectX 10/11.
+    case dxmt
+    /// Apples D3DMetal aus dem Game Porting Toolkit für DirectX 11/12.
+    case d3dMetal
+
+    var label: String {
+        switch self {
+        case .wined3d: "Standard"
+        case .dxmt: "Metal (DXMT)"
+        case .d3dMetal: "Metal (D3DMetal)"
+        }
+    }
 }
 
 /// Ein Windows-Programm oder Spiel, das in einer Flasche liegt.

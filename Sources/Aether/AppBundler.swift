@@ -48,9 +48,15 @@ enum AppBundler {
 
     /// Baut (falls nötig) das Bundle und liefert den Loader darin.
     /// - wine: der gefundene `bin/wine` der Engine.
-    /// - useDXMT: d3d11/dxgi/d3d10core/winemetal aus Engines/dxmt statt aus der Engine nehmen.
-    static func loader(for program: Program, wine: URL, useDXMT: Bool = false) throws -> URL {
-        let useDXMT = useDXMT && DXMTInstaller.isInstalled
+    /// - backend: welche DirectX-Übersetzung das Bundle bekommt. Jede Variante hat einen eigenen
+    ///   Unterordner, damit z.B. ein laufendes Steam (DXMT) nicht kaputtgeht, wenn ein anderes
+    ///   Bundle (D3DMetal) gebaut wird.
+    static func loader(for program: Program, wine: URL, backend requested: RenderBackend = .wined3d) throws -> URL {
+        let backend: RenderBackend = switch requested {
+        case .dxmt where DXMTInstaller.isInstalled: .dxmt
+        case .d3dMetal where D3DMetalInstaller.isInstalled: .d3dMetal
+        default: .wined3d
+        }
         let fm = FileManager.default
         let engineRoot = wine.resolvingSymlinksInPath()
             .deletingLastPathComponent().deletingLastPathComponent()   // …/wine
@@ -65,10 +71,27 @@ enum AppBundler {
         let fileName = displayName
             .replacingOccurrences(of: "/", with: "-")
             .replacingOccurrences(of: ":", with: "-")
-        let dir = directory(for: program.id)
+        let dir = directory(for: program.id).appendingPathComponent(backend.rawValue, isDirectory: true)
         let bundle = dir.appendingPathComponent("\(fileName).app", isDirectory: true)
         let macOS = bundle.appendingPathComponent("Contents/MacOS", isDirectory: true)
         let loader = macOS.appendingPathComponent("wine")
+
+        // Grafik-DLLs, die statt der Engine-Versionen genommen werden (Name → Ordner der Variante).
+        let replacementRoot: URL? = switch backend {
+        case .dxmt: DXMTInstaller.root
+        case .d3dMetal: D3DMetalInstaller.lib.appendingPathComponent("wine", isDirectory: true)
+        case .wined3d: nil
+        }
+        let replacedDLLs: [String] = switch backend {
+        case .dxmt: DXMTInstaller.windowsDLLs
+        case .d3dMetal: D3DMetalInstaller.windowsDLLs
+        case .wined3d: []
+        }
+        let variant: String = switch backend {
+        case .dxmt: "dxmt-\(DXMTInstaller.version)"
+        case .d3dMetal: "d3dmetal-\(D3DMetalInstaller.version ?? "?")-\(fileID(D3DMetalInstaller.windowsDir.appendingPathComponent("d3d12.dll")))"
+        case .wined3d: "wined3d"
+        }
 
         // Neu bauen, wenn sich Engine (anderer Loader/ntdll), Name oder exe geändert haben.
         let stampURL = bundle.appendingPathComponent("Contents/Resources/aether-stamp.txt")
@@ -78,14 +101,19 @@ enum AppBundler {
             engineRoot.path,
             fileID(engineLoader),
             fileID(engineNtdll),
-            useDXMT ? "dxmt-\(DXMTInstaller.version)" : "wined3d",
-            "layout-6",
+            variant,
+            "layout-7",
         ].joined(separator: "\n")
         if (try? String(contentsOf: stampURL, encoding: .utf8)) == stamp,
            fm.isExecutableFile(atPath: loader.path) {
             return loader
         }
 
+        // Bundles im alten Aufbau (ohne Unterordner je Variante) aufräumen.
+        for old in (try? fm.contentsOfDirectory(at: directory(for: program.id), includingPropertiesForKeys: nil)) ?? []
+        where old.pathExtension == "app" {
+            try? fm.removeItem(at: old)
+        }
         try? fm.removeItem(at: dir)
         try fm.createDirectory(at: macOS, withIntermediateDirectories: true)
         let resources = bundle.appendingPathComponent("Contents/Resources", isDirectory: true)
@@ -115,19 +143,19 @@ enum AppBundler {
         for name in ["x86_64-windows", "i386-windows"] {
             let source = engineRoot.appendingPathComponent("lib/wine/\(name)")
             guard fm.fileExists(atPath: source.path) else { continue }
-            let dxmtDir = DXMTInstaller.root.appendingPathComponent(name, isDirectory: true)
-            if useDXMT, fm.fileExists(atPath: dxmtDir.path) {
-                // Eigener DLL-Ordner: alles verweist auf die Engine, nur die DXMT-DLLs auf DXMT.
+            let replacementDir = replacementRoot?.appendingPathComponent(name, isDirectory: true)
+            if let replacementDir, fm.fileExists(atPath: replacementDir.path) {
+                // Eigener DLL-Ordner: alles verweist auf die Engine, nur die Grafik-DLLs auf DXMT/D3DMetal.
                 let target = macOS.appendingPathComponent(name, isDirectory: true)
                 try fm.createDirectory(at: target, withIntermediateDirectories: true)
                 for item in try fm.contentsOfDirectory(atPath: source.path) where !item.hasSuffix(".wined3d-backup") {
-                    let replacement = dxmtDir.appendingPathComponent(item)
-                    let from = DXMTInstaller.windowsDLLs.contains(item) && fm.fileExists(atPath: replacement.path)
+                    let replacement = replacementDir.appendingPathComponent(item)
+                    let from = replacedDLLs.contains(item) && fm.fileExists(atPath: replacement.path)
                         ? replacement : source.appendingPathComponent(item)
                     try fm.createSymbolicLink(at: target.appendingPathComponent(item), withDestinationURL: from)
                 }
-                for dll in DXMTInstaller.windowsDLLs where !fm.fileExists(atPath: target.appendingPathComponent(dll).path) {
-                    let from = dxmtDir.appendingPathComponent(dll)
+                for dll in replacedDLLs where !fm.fileExists(atPath: target.appendingPathComponent(dll).path) {
+                    let from = replacementDir.appendingPathComponent(dll)
                     if fm.fileExists(atPath: from.path) {
                         try fm.createSymbolicLink(at: target.appendingPathComponent(dll), withDestinationURL: from)
                     }
@@ -136,11 +164,25 @@ enum AppBundler {
                 try fm.createSymbolicLink(at: macOS.appendingPathComponent(name), withDestinationURL: source)
             }
         }
-        if useDXMT {
+        switch backend {
+        case .dxmt:
             // Unix-Teil von DXMT als echte Kopie neben ntdll.so, damit er genau diese ntdll lädt.
             try fm.copyItem(
                 at: DXMTInstaller.root.appendingPathComponent("x86_64-unix/\(DXMTInstaller.unixModule)"),
                 to: macOS.appendingPathComponent(DXMTInstaller.unixModule))
+        case .d3dMetal:
+            // D3DMetals Unix-Module (d3d12.so, dxgi.so, …) brauchen keine ntdll: Verweise auf
+            // libd3dshared.dylib genügen. Die lädt D3DMetal.framework über @loader_path, also aus
+            // Engines/d3dmetal/lib/external (dyld löst den Verweis vorher auf).
+            for module in D3DMetalInstaller.unixModules {
+                let target = macOS.appendingPathComponent(module)
+                try? fm.removeItem(at: target)
+                try fm.createSymbolicLink(
+                    at: target,
+                    withDestinationURL: D3DMetalInstaller.unixDir.appendingPathComponent(module).resolvingSymlinksInPath())
+            }
+        case .wined3d:
+            break
         }
         for name in ["bin", "share"] {
             try fm.createSymbolicLink(

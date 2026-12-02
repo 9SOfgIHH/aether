@@ -48,7 +48,8 @@ Die Quellen dieser Bibliotheken sind über die Links und über Gcenx/macOS_Wine_
 
 ## Apple Game Porting Toolkit / D3DMetal
 Wird von Aether **nicht** mitgeliefert und nicht weiterverteilt. Es unterliegt Apples eigener
-Lizenz und kann nur von Apple bezogen werden.
+Lizenz und kann nur von Apple bezogen werden. Für DirectX 12 lädt der Nutzer das GPTK selbst bei
+Apple herunter; Aether kopiert D3DMetal daraus nur auf den Mac dieses Nutzers.
 
 ## Steam, Epic Games
 Aether lädt auf Wunsch die offiziellen Windows-Installer direkt von Valve bzw. Epic Games.

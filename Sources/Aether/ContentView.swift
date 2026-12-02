@@ -102,6 +102,13 @@ struct ContentView: View {
         } message: {
             Text(store.notice ?? "")
         }
+        .sheet(item: Binding(
+            get: { store.gptkRequest },
+            set: { if $0 == nil { store.dismissGPTKRequest(tryAnyway: false) } }
+        )) { request in
+            GPTKSheet(request: request) { store.dismissGPTKRequest(tryAnyway: false) }
+                .environment(store)
+        }
         .onAppear { store.refreshEngineStatus() }
     }
 

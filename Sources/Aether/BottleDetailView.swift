@@ -12,6 +12,7 @@ struct BottleDetailView: View {
     @State private var isDropTargeted = false
     @State private var showingImporter = false
     @State private var confirmingDelete = false
+    @State private var showingGPTK = false
 
     private var bottle: Bottle? { store.bottle(bottleID) }
 
@@ -92,7 +93,9 @@ struct BottleDetailView: View {
         let games = store.steamGames[bottle.id]?.count ?? 0
         var parts = ["\(bottle.programs.count) Programm\(bottle.programs.count == 1 ? "" : "e")"]
         if games > 0 { parts.append("\(games) Spiel\(games == 1 ? "" : "e")") }
-        parts.append("Grafik: \(bottle.graphics.usesDXMT && DXMTInstaller.isInstalled ? "Metal" : bottle.graphics == .wined3d ? "OpenGL" : "Standard")")
+        let metal = (bottle.graphics.usesDXMT && DXMTInstaller.isInstalled)
+            || (bottle.graphics == .d3dMetal && D3DMetalInstaller.isInstalled)
+        parts.append("Grafik: \(metal ? "Metal" : bottle.graphics == .wined3d ? "OpenGL" : "Standard")")
         return parts.joined(separator: " · ")
     }
 
@@ -110,6 +113,7 @@ struct BottleDetailView: View {
                 }
                 .frame(maxWidth: 420)
                 dxmtStatus(bottle.graphics)
+                d3dMetalStatus(bottle.graphics)
                 HStack(spacing: 10) {
                     Button("Windows-Einstellungen") { store.runTool("winecfg", in: bottleID) }
                     Button("Registry-Editor") { store.runTool("regedit", in: bottleID) }
@@ -165,6 +169,30 @@ struct BottleDetailView: View {
                 if case .failed(let message) = store.dxmt.phase {
                     Text(message).font(.caption).foregroundStyle(.red).lineLimit(2)
                 }
+            }
+        }
+    }
+
+    /// DirectX 12 (D3DMetal aus Apples Game Porting Toolkit): Status und Knopf zum Einrichten.
+    @ViewBuilder
+    private func d3dMetalStatus(_ graphics: GraphicsBackend) -> some View {
+        if graphics == .automatic || graphics == .d3dMetal {
+            HStack(spacing: 8) {
+                if D3DMetalInstaller.isInstalled {
+                    Label("DirectX 12: D3DMetal \(D3DMetalInstaller.version ?? "") eingerichtet", systemImage: "checkmark.circle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Button("Aktualisieren …") { showingGPTK = true }
+                        .buttonStyle(.link)
+                        .font(.caption)
+                } else {
+                    Button("DirectX 12 einrichten (Apple GPTK) …") { showingGPTK = true }
+                        .help("Für Spiele, die nur mit DirectX 12 laufen. Nutzt D3DMetal aus Apples Game Porting Toolkit.")
+                }
+            }
+            .sheet(isPresented: $showingGPTK) {
+                GPTKSheet(request: nil) { showingGPTK = false }
+                    .environment(store)
             }
         }
     }

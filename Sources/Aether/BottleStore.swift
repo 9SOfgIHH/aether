@@ -25,6 +25,11 @@ final class BottleStore {
     }
     @ObservationIgnored private var gameTimer: Timer?
     let dxmt = DXMTInstaller()
+    let d3dMetal = D3DMetalInstaller()
+    /// Ein Spiel braucht DirectX 12, aber D3DMetal fehlt noch: Aether zeigt dann den Hinweis zum GPTK.
+    var gptkRequest: GPTKRequest?
+    /// Mit welcher Grafik ein laufendes Programm (vor allem Steam) gestartet wurde.
+    @ObservationIgnored private var activeBackend: [Program.ID: RenderBackend] = [:]
     private(set) var runningPrograms: Set<Program.ID> = []
 
     let engine = WineEngine()
@@ -61,7 +66,7 @@ final class BottleStore {
             let decoded = try? JSONDecoder().decode([Bottle].self, from: data)
         else { return }
         bottles = decoded
-        // Nie eingebaute Grafik-Optionen (D3DMetal, DXVK) auf „Automatisch“ umstellen.
+        // Nie eingebaute Grafik-Optionen (DXVK) auf „Automatisch“ umstellen.
         for index in bottles.indices where !GraphicsBackend.selectable.contains(bottles[index].graphics) {
             bottles[index].graphics = .automatic
         }
@@ -169,7 +174,8 @@ final class BottleStore {
         runningPrograms.contains(program.id)
     }
 
-    func run(_ program: Program, in bottleID: Bottle.ID, extraArguments: [String] = []) {
+    /// - backend: Grafik für diesen Start (nil = aus der Einstellung der Flasche und der exe ermitteln).
+    func run(_ program: Program, in bottleID: Bottle.ID, extraArguments: [String] = [], backend: RenderBackend? = nil) {
         guard let bottle = bottle(bottleID) else { return }
         // Nie doppelt starten: weder wenn Aether es schon gestartet hat,
         // noch wenn es (z.B. nach einem Neustart von Aether) noch in der Flasche läuft.
@@ -197,7 +203,35 @@ final class BottleStore {
             let count = SteamLibrary.applyLaunchOptions(options, in: bottle)
             if count > 0 { appendLog("ℹ Steam-Startoptionen für Spiele aktualisiert\n") }
         }
-        launch(updatedLauncherArguments(program, in: bottleID), in: bottleID, extraArguments: extraArguments)
+        let isLauncher = Launcher.allCases.contains { $0.programName == program.name }
+        guard let chosen = backend ?? resolveBackend(
+            for: bottle, needsDX12: !isLauncher && DX12Detector.needsDX12(exe: program.exeURL),
+            name: program.name,
+            retry: { [weak self] in self?.run(program, in: bottleID, extraArguments: extraArguments) },
+            fallback: { [weak self] in self?.run(program, in: bottleID, extraArguments: extraArguments, backend: .dxmt) })
+        else { return }
+        launch(updatedLauncherArguments(program, in: bottleID), in: bottleID, extraArguments: extraArguments, backend: chosen)
+    }
+
+    /// Welche Grafik ein Start bekommt. nil = nicht starten, weil D3DMetal erst geholt werden muss
+    /// (dann erscheint der GPTK-Hinweis; „Trotzdem starten“ ruft retry mit DXMT auf).
+    private func resolveBackend(
+        for bottle: Bottle, needsDX12: Bool, name: String,
+        retry: @escaping @MainActor () -> Void, fallback: @escaping @MainActor () -> Void
+    ) -> RenderBackend? {
+        switch bottle.graphics {
+        case .wined3d, .dxvk: return .wined3d
+        case .dxmt: return .dxmt
+        case .d3dMetal, .automatic:
+            let wantsD3DMetal = bottle.graphics == .d3dMetal || needsDX12
+            guard wantsD3DMetal else { return .dxmt }
+            if D3DMetalInstaller.isInstalled { return .d3dMetal }
+            if gptkRequest == nil {
+                appendLog("ℹ \(name) braucht DirectX 12 – dafür fehlt noch D3DMetal aus Apples Game Porting Toolkit\n")
+                gptkRequest = GPTKRequest(gameName: name, retry: retry, fallback: fallback)
+            }
+            return nil
+        }
     }
 
     /// Bei Steam/Epic die aktuellen Standard-Startargumente übernehmen (auch für ältere Einträge).
@@ -213,7 +247,7 @@ final class BottleStore {
         return bottles[b].programs[p]
     }
 
-    private func launch(_ program: Program, in bottleID: Bottle.ID, extraArguments: [String] = []) {
+    private func launch(_ program: Program, in bottleID: Bottle.ID, extraArguments: [String] = [], backend: RenderBackend = .dxmt) {
         guard let bottle = bottle(bottleID) else { return }
         guard FileManager.default.fileExists(atPath: program.exePath) else {
             lastError = "Datei nicht gefunden: \(program.exePath)"
@@ -233,7 +267,7 @@ final class BottleStore {
                 arguments: arguments,
                 workingDirectory: program.exeURL.deletingLastPathComponent(),
                 in: bottle,
-                loader: program.usesAppBundle ? bundleLoader(for: program) : nil,
+                loader: program.usesAppBundle ? bundleLoader(for: program, backend: backend) : nil,
                 output: { [weak self] text in
                     Task { @MainActor in self?.appendEngineOutput(text) }
                 },
@@ -241,6 +275,7 @@ final class BottleStore {
                     Task { @MainActor in self?.loaderExited(program, in: bottleID, status: status) }
                 }
             )
+            activeBackend[program.id] = backend
             processes[program.id] = process
             launchDates[program.id] = Date()
             runningPrograms.insert(program.id)
@@ -252,15 +287,17 @@ final class BottleStore {
 
     /// Eigenes App-Bundle, damit in Menüleiste und Dock „<Name> (Aether)“ steht statt „wine“.
     /// Klappt das nicht (z.B. Wine aus Homebrew), startet Aether ganz normal mit „wine“.
-    private func bundleLoader(for program: Program) -> URL? {
+    private func bundleLoader(for program: Program, backend: RenderBackend) -> URL? {
         guard let wine = engine.locate() else { return nil }
         let owner = bottles.first { $0.programs.contains { $0.id == program.id } }
-        let graphics = owner?.graphics ?? .automatic
-        if graphics.usesDXMT, DXMTInstaller.isInstalled, let owner {
+        if backend == .dxmt, DXMTInstaller.isInstalled, let owner {
             DXMTInstaller.preparePrefix(owner)
         }
+        if backend == .d3dMetal {
+            appendLog("ℹ Grafik: D3DMetal (DirectX 11/12 über Metal)\n")
+        }
         do {
-            return try AppBundler.loader(for: program, wine: wine, useDXMT: graphics.usesDXMT)
+            return try AppBundler.loader(for: program, wine: wine, backend: backend)
         } catch {
             appendLog("ℹ Eigener App-Name nicht möglich (\(error.localizedDescription)), starte ohne eigenen Namen\n")
             return nil
@@ -383,7 +420,7 @@ final class BottleStore {
             guard let self, !self.runningPrograms.contains(program.id), self.processes[program.id] == nil,
                   !BottleProcesses.isRunning(exeName: exeName, prefix: prefix)
             else { return }
-            self.launch(program, in: bottleID)
+            self.launch(program, in: bottleID, backend: self.activeBackend[program.id] ?? .dxmt)
         }
     }
 
@@ -597,7 +634,7 @@ final class BottleStore {
                 _ = try? self.engine.launch(
                     arguments: [steam.exePath, "steam://uninstall/\(game.appID)"],
                     workingDirectory: steam.exeURL.deletingLastPathComponent(), in: bottle,
-                    loader: steam.usesAppBundle ? self.bundleLoader(for: steam) : nil,
+                    loader: steam.usesAppBundle ? self.bundleLoader(for: steam, backend: self.activeBackend[steam.id] ?? .dxmt) : nil,
                     output: { _ in }, completion: { _ in })
                 // Warten, bis Steam das Spiel entfernt hat (höchstens 3 Minuten).
                 let manifests = SteamLibrary.libraryFolders(in: bottle).map { $0.appendingPathComponent("appmanifest_\(game.appID).acf") }
@@ -748,24 +785,121 @@ final class BottleStore {
         }
         // -applaunch reicht (anders als steam://rungameid) eigene Startargumente an das Spiel weiter.
         let launch = ["-applaunch", appID] + gameArguments(appID: appID, in: bottleID)
+        let game = steamGames[bottleID]?.first { $0.appID == appID }
+        let name = game?.name ?? appID
+        // DirectX-12-Spiele brauchen D3DMetal. Steams Spiele laufen mit Steams Grafik-DLLs,
+        // also muss dafür Steam selbst mit D3DMetal laufen.
+        let needsDX12 = game.map { steamGameNeedsDX12($0, in: bottle) } ?? false
+        guard let backend = resolveBackend(
+            for: bottle, needsDX12: needsDX12, name: name,
+            retry: { [weak self] in self?.runSteamGame(appID: appID, in: bottleID) },
+            fallback: { [weak self] in self?.runSteamGame(appID: appID, in: bottleID, backend: .dxmt) })
+        else { return }
+        runSteamGame(appID: appID, in: bottleID, backend: backend)
+    }
+
+    private func runSteamGame(appID: String, in bottleID: Bottle.ID, backend: RenderBackend) {
+        guard let bottle = bottle(bottleID),
+              let steam = bottle.programs.first(where: { $0.name == Launcher.steam.programName })
+        else { return }
+        let launch = ["-applaunch", appID] + gameArguments(appID: appID, in: bottleID)
         let name = steamGames[bottleID]?.first { $0.appID == appID }?.name ?? appID
+        let steamRunning = BottleProcesses.isRunning(exeName: "steam.exe", prefix: bottle.prefixURL)
+        // Läuft Steam mit der falschen Grafik, Steam beenden und passend neu starten. D3DMetal kann
+        // auch DirectX 11; darum bleibt ein Steam mit D3DMetal für alle Spiele so, wie es ist.
+        let current = activeBackend[steam.id]
+        if steamRunning, backend == .d3dMetal, current != .d3dMetal {
+            appendLog("↻ \(name) braucht DirectX 12: Steam wird mit D3DMetal neu gestartet …\n")
+            restartSteam(steam, in: bottleID) { [weak self] in
+                self?.run(steam, in: bottleID, extraArguments: ["-silent"] + launch, backend: .d3dMetal)
+            }
+            return
+        }
         appendLog("▶ Starte \(name) über Steam\n")
-        if BottleProcesses.isRunning(exeName: "steam.exe", prefix: bottle.prefixURL) {
+        if steamRunning {
             // Ein zweites steam.exe übergibt die Adresse an das laufende Steam und beendet sich.
             do {
                 try engine.launch(
                     arguments: [steam.exePath] + launch,
                     workingDirectory: steam.exeURL.deletingLastPathComponent(),
                     in: bottle,
-                    loader: steam.usesAppBundle ? bundleLoader(for: steam) : nil,
+                    loader: steam.usesAppBundle ? bundleLoader(for: steam, backend: current ?? backend) : nil,
                     output: { [weak self] text in Task { @MainActor in self?.appendEngineOutput(text) } },
                     completion: { _ in })
             } catch {
                 lastError = error.localizedDescription
             }
         } else {
-            run(steam, in: bottleID, extraArguments: ["-silent"] + launch)
+            run(steam, in: bottleID, extraArguments: ["-silent"] + launch, backend: backend)
         }
+    }
+
+    /// Braucht ein Steam-Spiel DirectX 12? Nicht bei Unity/Unreal mit Aethers „-dx11“-Voreinstellung
+    /// und nicht, wenn eigene Startargumente gesetzt sind (die entscheiden dann selbst).
+    private func steamGameNeedsDX12(_ game: SteamGame, in bottle: Bottle) -> Bool {
+        let args = gameArguments(appID: game.appID, in: bottle.id)
+        if args.contains(where: { ["-dx12", "-d3d12", "-force-d3d12"].contains($0.lowercased()) }) { return true }
+        if !args.isEmpty { return false }
+        guard let folder = SteamLibrary.gameFolder(game, in: bottle) else { return false }
+        return DX12Detector.needsDX12(folder: folder)
+    }
+
+    /// Beendet Steam (samt Hilfsprozessen) und ruft danach `then` auf.
+    private func restartSteam(_ steam: Program, in bottleID: Bottle.ID, then: @escaping @MainActor () -> Void) {
+        guard let bottle = bottle(bottleID) else { return }
+        let prefix = bottle.prefixURL
+        stop(steam)
+        Task { [weak self] in
+            for attempt in 0..<30 {
+                let running = await Task.detached {
+                    BottleProcesses.list(prefix: prefix).contains {
+                        BottleProcesses.matches($0, exeName: "steam.exe") || BottleProcesses.matches($0, exeName: "steamwebhelper.exe")
+                    }
+                }.value
+                if !running { break }
+                if attempt == 20 {
+                    for info in BottleProcesses.list(prefix: prefix)
+                    where BottleProcesses.matches(info, exeName: "steam.exe") || BottleProcesses.matches(info, exeName: "steamwebhelper.exe") {
+                        kill(info.pid, SIGKILL)
+                    }
+                }
+                try? await Task.sleep(for: .seconds(0.5))
+            }
+            guard let self else { return }
+            self.runningPrograms.remove(steam.id)
+            self.processes[steam.id] = nil
+            try? await Task.sleep(for: .seconds(1))
+            then()
+        }
+    }
+
+    // MARK: - D3DMetal (Game Porting Toolkit)
+
+    /// Übernimmt D3DMetal aus der GPTK-DMG, die der Nutzer ausgewählt hat.
+    func importGPTK(from url: URL) {
+        guard !d3dMetal.isBusy else { return }
+        appendLog("⬇ Übernehme D3DMetal aus „\(url.lastPathComponent)“ …\n")
+        Task {
+            await d3dMetal.importFrom(url)
+            switch d3dMetal.phase {
+            case .done:
+                appendLog("✓ D3DMetal \(D3DMetalInstaller.version ?? "") eingerichtet. DirectX-12-Spiele laufen jetzt über Metal.\n")
+                if let request = gptkRequest {
+                    gptkRequest = nil
+                    request.retry()
+                }
+            case .failed(let message):
+                appendLog("✖ \(message)\n")
+            default: break
+            }
+        }
+    }
+
+    /// GPTK-Hinweis schließen; mit `tryAnyway` das Spiel trotzdem ohne D3DMetal starten.
+    func dismissGPTKRequest(tryAnyway: Bool) {
+        guard let request = gptkRequest else { return }
+        gptkRequest = nil
+        if tryAnyway { request.fallback() }
     }
 
     /// Startargumente eines Spiels: eigene Einstellung, sonst Aethers Voreinstellung.
@@ -834,4 +968,14 @@ final class BottleStore {
     func clearLog() {
         log = ""
     }
+}
+
+/// Hinweis „Dieses Spiel braucht DirectX 12 – bitte Game Porting Toolkit laden“.
+struct GPTKRequest: Identifiable {
+    let id = UUID()
+    let gameName: String
+    /// Nach dem Einrichten von D3DMetal: noch einmal versuchen (dann mit D3DMetal).
+    let retry: @MainActor () -> Void
+    /// Trotzdem ohne D3DMetal starten.
+    let fallback: @MainActor () -> Void
 }

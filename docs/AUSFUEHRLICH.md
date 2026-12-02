@@ -35,7 +35,8 @@ Danach im Finder auf eine `.exe` rechtsklicken, „Öffnen mit“ und dann „Ae
 - **Flaschen**: Jede Flasche ist eine eigene Windows-Umgebung mit eigenem C:-Laufwerk.
 - **.exe reinziehen** oder auswählen, dann mit einem Klick starten und stoppen.
 - **Doppelklick im Finder** öffnet die .exe direkt in Aether.
-- **Grafik-Auswahl** pro Flasche (D3DMetal, DXVK, WineD3D). Noch Vorbereitung, siehe Schritt 3.
+- **Grafik-Auswahl** pro Flasche: Automatisch, DXMT (DirectX 10/11), D3DMetal (DirectX 11/12) oder OpenGL.
+- **DirectX 12** über D3DMetal aus Apples Game Porting Toolkit (siehe unten).
 - **Werkzeuge**: winecfg, Registry-Editor, Task-Manager, C:-Laufwerk im Finder.
 - **Live-Log**, damit man sieht, warum etwas nicht startet.
 - **Steam und Epic Games mit einem Klick** (Seitenleiste „Launcher“ oder Menü „Ablage“): installiert die Windows-Version in ihrer eigenen Flasche, unabhängig von der Mac-Steam-App.
@@ -45,7 +46,7 @@ Aether braucht die Aether Engine. Am einfachsten im gelben Hinweis auf „Aether
 ## Fahrplan
 1. ✅ Grundgerüst: Oberfläche, Flaschen, .exe starten
 2. ✅ Aether Engine automatisch herunterladen (Knopf „Aether Engine installieren“), Updates folgen
-3. ⬜ Grafik: D3DMetal (Game Porting Toolkit) und DXVK + MoltenVK richtig einbinden
+3. 🟡 Grafik: DXMT ✅, D3DMetal (Game Porting Toolkit) ✅, DXVK + MoltenVK offen
 4. ⬜ Programme als eigene Mac-Verknüpfung ins Dock / den Programme-Ordner legen
 5. 🟡 Steam und Epic Games mit einem Klick installieren (Feintuning folgt), Controller-Unterstützung
 6. 🟡 App-Icon ✅, Open-Source-Veröffentlichung ✅, Feinschliff
@@ -62,11 +63,36 @@ Aether braucht die Aether Engine. Am einfachsten im gelben Hinweis auf „Aether
 | `ContentView.swift` | Hauptfenster mit Seitenleiste |
 | `BottleDetailView.swift` | Ansicht einer Flasche mit Drag & Drop |
 | `SupportViews.swift` | Hinweis-Banner, Log, Einstellungen |
+| `DXMTInstaller.swift` | Lädt DXMT (DirectX 10/11 → Metal) |
+| `D3DMetal.swift` | Übernimmt D3DMetal aus Apples GPTK-DMG, erkennt DirectX-12-Spiele |
+| `GPTKViews.swift` | Fenster „DirectX 12 einrichten“ |
+| `AppBundler.swift` | Baut pro Programm ein kleines App-Bundle mit den passenden Grafik-DLLs |
+
+## DirectX 12 (D3DMetal)
+Apple erlaubt nicht, D3DMetal mit Aether weiterzugeben. Darum lädt jeder Nutzer das kostenlose
+**Game Porting Toolkit** selbst von [developer.apple.com](https://developer.apple.com/download/all/?q=game%20porting%20toolkit)
+(Apple-Account nötig). Aether zeigt das Fenster „DirectX 12 einrichten“, sobald ein Spiel es braucht
+(oder unter Flasche → Erweitert). Dort wählt man die heruntergeladene `.dmg`; Aether öffnet sie
+(auch die zweite DMG „Evaluation environment for Windows games“ darin), kopiert `redist/lib/external`
+und die D3DMetal-Module aus `redist/lib/wine` nach `~/Library/Application Support/Aether/Engines/d3dmetal`
+und wirft die DMGs wieder aus. Die Engine bleibt unverändert: Das App-Bundle des Programms bekommt
+einen eigenen DLL-Ordner, in dem `d3d12`, `dxgi`, `d3d11`, `d3d10` und `atidxx64` auf D3DMetal zeigen,
+und Verweise `d3d12.so` usw. auf `libd3dshared.dylib`. Die D3DMetal-Module brauchen keine Wine-Interna,
+darum passen auch neuere GPTK-Versionen.
+
+Wann D3DMetal genutzt wird:
+- Grafik „D3DMetal“: immer.
+- Grafik „Automatisch“: wenn die exe `d3d12.dll` einbindet, aber nicht `d3d11.dll`, oder neben ihr
+  das Agility SDK (`D3D12/D3D12Core.dll`) liegt. Sonst DXMT. Unity- und Unreal-Spiele starten wie
+  bisher mit `-force-d3d11`/`-dx11` über DXMT.
+- Steam-Spiele laufen mit Steams Grafik-DLLs. Startet man ein DirectX-12-Spiel über Aether, während
+  Steam mit DXMT läuft, startet Aether Steam einmal mit D3DMetal neu. Wer Spiele direkt in Steam
+  startet, stellt die Steam-Flasche am besten auf „D3DMetal“.
 
 ## Lizenz
 Der Quellcode von Aether steht unter der [MIT-Lizenz](../LICENSE). Details zu allen Fremdkomponenten: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
-Die Aether Engine basiert auf dem freien [Wine-Projekt](https://www.winehq.org) (GNU LGPL 2.1), gebaut aus dem offenen CrossOver-Quellcode von CodeWeavers (siehe `Engine/README.md`). Der vollständige Quellcode der Engine liegt im Release [engine-26.3.0](https://github.com/9SOfgIHH/aether/releases/tag/engine-26.3.0). Apples Game Porting Toolkit (D3DMetal) wird nicht mitgeliefert. Die Metal-Grafik nutzt [DXMT](https://github.com/3Shain/dxmt) von Feifan He (MIT-Lizenz); Aether lädt sie auf Wunsch nach `Engines/dxmt`. Die mitgelieferten Laufzeitbibliotheken (FreeType, GnuTLS, MoltenVK, SDL2) stammen aus den Open-Source-Builds von [Gcenx/macOS_Wine_builds](https://github.com/Gcenx/macOS_Wine_builds).
+Die Aether Engine basiert auf dem freien [Wine-Projekt](https://www.winehq.org) (GNU LGPL 2.1), gebaut aus dem offenen CrossOver-Quellcode von CodeWeavers (siehe `Engine/README.md`). Der vollständige Quellcode der Engine liegt im Release [engine-26.3.0](https://github.com/9SOfgIHH/aether/releases/tag/engine-26.3.0). Apples Game Porting Toolkit (D3DMetal) wird nicht mitgeliefert; jeder Nutzer lädt es selbst bei Apple. Die Metal-Grafik nutzt [DXMT](https://github.com/3Shain/dxmt) von Feifan He (MIT-Lizenz); Aether lädt sie auf Wunsch nach `Engines/dxmt`. Die mitgelieferten Laufzeitbibliotheken (FreeType, GnuTLS, MoltenVK, SDL2) stammen aus den Open-Source-Builds von [Gcenx/macOS_Wine_builds](https://github.com/Gcenx/macOS_Wine_builds).
 
 ## Grenzen
 Spiele mit Kernel-Anti-Cheat (z.B. Fortnite, Valorant, GTA Online) laufen mit Wine nicht. Das liegt an den Spieleherstellern, nicht an Aether.
