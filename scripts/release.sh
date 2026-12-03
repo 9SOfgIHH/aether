@@ -19,9 +19,10 @@ PROFILE="${AETHER_NOTARY_PROFILE:-aether}"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Support/Info.plist)"
 BUILD="$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' Support/Info.plist)"
 SPARKLE_BIN=".build/artifacts/sparkle/Sparkle/bin"
+SPARKLE=1
 if grep -q AETHER_SPARKLE_PUBLIC_KEY Support/Info.plist; then
-  echo "✖ SUPublicEDKey in Support/Info.plist fehlt noch (siehe docs/AUSFUEHRLICH.md, „Updates“)." >&2
-  exit 1
+  echo "⚠ Kein Sparkle-Schlüssel (SUPublicEDKey) – Release ohne automatische Updates, keine appcast.xml."
+  SPARKLE=0
 fi
 APP="build/Aether.app"
 DMG="dist/Aether.dmg"
@@ -65,6 +66,13 @@ if [ "${SKIP_NOTARIZE:-0}" != "1" ]; then
 
   echo "→ Prüfe Gatekeeper …"
   spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+fi
+
+if [ "$SPARKLE" = "0" ]; then
+  shasum -a 256 "$DMG"
+  echo "✓ Fertig: $DMG (ohne appcast.xml)"
+  echo "  Veröffentlichen: gh release create v$VERSION $DMG --title \"Aether $VERSION\""
+  exit 0
 fi
 
 # Sparkle-Update-Liste: erst NACH dem Stapeln signieren, sonst stimmt die Signatur nicht mehr.
